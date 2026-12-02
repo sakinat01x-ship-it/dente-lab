@@ -1,0 +1,17 @@
+# DENTÉ — backup and recovery (test only)
+
+No real patient data is permitted in this environment. Never commit database dumps, storage objects, credentials or encryption keys to GitHub.
+
+## Backup procedure
+1. Check Supabase Dashboard > Database > Backups and confirm the actual plan and available restore points. Free projects require independent logical exports. Do not upgrade without owner approval.
+2. Authorized administrator exports roles, schema and data using the official Supabase CLI backup instructions. Store encrypted copies in an approved separate location, with restricted access and separate key custody.
+3. Independently back up private Storage objects and a manifest of paths, sizes and checksums; database backups contain metadata only. Keep the two backup sets consistent by pausing writes during export or using a documented consistency procedure.
+4. Verify checksums and record backup date, retention and responsible administrator. Never place backup data in the public repository.
+
+## Restore drill
+Restore into an isolated test project, never overwrite the active project for a drill. Verify schema, RLS, grants, authentication, schedule, patient snapshots, draft revisions, controls and image downloads. Compare counts and checksums. Test doctor and assistant access separately. Record recovery time and data loss window. Do not mark recovery ready until a successful drill is documented.
+
+## Status
+Backup availability and restore drill not yet verified. No automatic backup job is configured by this document. Production release requires approved hosting, confidentiality and legal review.
+
+Reference: https://supabase.com/docs/guides/platform/backups
