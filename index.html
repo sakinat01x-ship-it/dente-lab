@@ -98,21 +98,22 @@ async function renderMedia(kind){
  status.textContent='Только вымышленные изображения. JPEG, PNG, WebP до 10 МБ.';
  const stages=kind==='xray'?['До лечения','Рабочая длина','Мастер-штифт','После обтурации','Контроль']:['До лечения','После лечения','Улыбка','Фронтальный вид','Правая сторона','Левая сторона','Верхняя челюсть','Нижняя челюсть'];
  const gallery=document.createElement('div');
+ if(kind==='result')gallery.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
  if(kind!=='result'){
  const tooth=document.createElement('select');tooth.append(new Option('Общий снимок','all'),...[...adultTop,...adultBottom,...childTop,...childBottom].map(n=>new Option('Зуб '+n,String(n))));
  const stage=document.createElement('select');stages.forEach((v,i)=>stage.append(new Option(v,String(i))));
  const file=document.createElement('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';
  const upload=document.createElement('button');upload.type='button';upload.textContent='Загрузить тестовый снимок';
  upload.onclick=async()=>{const f=file.files[0];if(!f||!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>10485760){status.textContent='Выберите JPEG, PNG или WebP до 10 МБ';return}if(!confirm('Подтвердите: изображение не содержит данных реального пациента'))return;upload.disabled=true;try{const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[f.type];const name=tooth.value+'_'+stage.value+'_'+Date.now()+'_'+crypto.randomUUID()+'.'+ext;check(await bucket.upload(prefix+kind+'/'+name,f,{upsert:false,contentType:f.type,cacheControl:'0'}));if(current())await renderMedia(kind)}catch(e){if(current())status.textContent=e.message}finally{upload.disabled=false}};
- root.append(tooth,stage,file,upload);
+ const label=(t,e)=>{const l=document.createElement('label');l.textContent=t;l.append(e);return l};root.append(label('Зуб или общий снимок',tooth),label('Этап',stage),label('Изображение',file),upload);
  }
  root.append(gallery);
  const folder=kind==='result'?'photo':kind;
  const rows=check(await bucket.list(prefix+folder,{limit:100,sortBy:{column:'created_at',order:'desc'}}));
  if(!current())return;
- const items=rows.filter(x=>x.id&&/^(all|[0-9]+)_[0-9]+_[0-9]+_/.test(x.name));
+ const items=rows.filter(x=>x.id&&/^(all|[0-9]+)_[0-9]+_[0-9]+_/.test(x.name)).filter(x=>kind!=='result'||['0','1'].includes(x.name.split('_')[1]));
  if(!items.length)gallery.textContent='Снимков пока нет';
- for(const item of items){const [tooth,stage,stamp]=item.name.split('_');if(kind==='result'&&!['0','1'].includes(stage))continue;const a=document.createElement('article');const title=document.createElement('p');title.textContent=(tooth==='all'?'Общий снимок':'Зуб '+tooth)+' · '+(stages[Number(stage)]||'Другое')+' · '+new Date(Number(stamp)).toLocaleString('ru-RU');const b=document.createElement('button');b.type='button';b.textContent='Показать';b.onclick=async()=>{b.disabled=true;try{const blob=check(await bucket.download(prefix+folder+'/'+item.name));if(!current())return;const url=URL.createObjectURL(blob);mediaUrls.push(url);const img=document.createElement('img');img.src=url;img.alt=title.textContent;img.style.cssText='width:100%;max-height:70vh;object-fit:contain';a.append(img);b.remove()}catch(e){if(current())status.textContent=e.message}finally{b.disabled=false}};a.append(title,b);gallery.append(a)}
+ for(const item of items){const [tooth,stage,stamp]=item.name.split('_');if(kind==='result'&&!['0','1'].includes(stage))continue;const a=document.createElement('article');if(kind==='result'){a.style.gridColumn=stage==='0'?'1':'2';a.style.minWidth='0'}const title=document.createElement('p');title.textContent=(tooth==='all'?'Общий снимок':'Зуб '+tooth)+' · '+(stages[Number(stage)]||'Другое')+' · '+new Date(Number(stamp)).toLocaleString('ru-RU');const b=document.createElement('button');b.type='button';b.textContent='Показать';b.onclick=async()=>{b.disabled=true;try{const blob=check(await bucket.download(prefix+folder+'/'+item.name));if(!current())return;const url=URL.createObjectURL(blob);mediaUrls.push(url);const img=document.createElement('img');img.src=url;img.alt=title.textContent;img.style.cssText='width:100%;max-height:70vh;object-fit:contain';a.append(img);img.onclick=()=>{const dialog=document.createElement('dialog');const close=document.createElement('button');close.textContent='Закрыть';const large=img.cloneNode();large.style.cssText='width:100%;max-height:80vh;object-fit:contain';dialog.append(close,large);a.append(dialog);close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal()};b.remove()}catch(e){if(current())status.textContent=e.message}finally{b.disabled=false}};a.append(title,b);gallery.append(a)}
  }catch(e){if(current())status.textContent=e.message}
 }
 
