@@ -15,3 +15,14 @@ Restore into an isolated test project, never overwrite the active project for a 
 Backup availability and restore drill not yet verified. No automatic backup job is configured by this document. Production release requires approved hosting, confidentiality and legal review.
 
 Reference: https://supabase.com/docs/guides/platform/backups
+
+## Recovery acceptance checklist
+- Record the actual backup timestamp, project identifier, export method, encryption verification and separate storage location in a restricted administrator log, not this repository.
+- Include schedule, patient identities, visit snapshots (odontogram, health forms, tooth drafts and protocol checks), draft revisions, control records, preferences, team membership and private image objects. Verify authentication recovery separately; never export plaintext passwords.
+- Use synthetic test patients only. Create a known fixture with a saved tooth formula, a draft with unsaved changes relative to the final visit, personal standards, a control appointment and two private image objects.
+- Restore into a separate isolated project. Compare the fixture field by field, verify image checksums, and test that another doctor and an assistant cannot access the clinical records.
+- Verify the restored draft and final visit independently; confirm that restoring a draft does not overwrite the final visit.
+- Record pass/fail, actual recovery duration and missing data. Until every check passes, recovery remains UNVERIFIED.
+
+## Proposed cadence (owner approval required)
+Daily encrypted backup and weekly integrity check; periodic isolated restore drill. These are proposed targets, not configured jobs or guarantees. Confirm storage capacity, retention and hosting requirements before activation.
