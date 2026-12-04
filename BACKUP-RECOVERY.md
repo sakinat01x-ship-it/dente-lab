@@ -26,3 +26,6 @@ Reference: https://supabase.com/docs/guides/platform/backups
 
 ## Proposed cadence (owner approval required)
 Daily encrypted backup and weekly integrity check; periodic isolated restore drill. These are proposed targets, not configured jobs or guarantees. Confirm storage capacity, retention and hosting requirements before activation.
+
+## Record recovery gate
+The browser archive comparison is read-only and matches primary identifiers, not patient names. Do not treat missing identifiers as proof of unique patients. Before enabling record writes, inspect actual foreign keys, unique constraints, defaults and RLS in an isolated project. Validate ownership and all references, flag possible duplicate identities for manual review, preserve existing records, and use a single transaction with rollback on any conflict. Never replay archive rows blindly or bypass RLS. Test repeated recovery, conflicting IDs, missing parents, concurrent edits and interrupted requests. The existing media recovery is non-overwriting but may partially succeed; it is not an atomic database restore. Browser archives omit authentication and server configuration. Automatic backup and full recovery remain unverified.
