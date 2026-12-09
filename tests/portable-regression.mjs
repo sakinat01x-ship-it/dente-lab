@@ -1,0 +1,41 @@
+// Synthetic-data regression for the portable demo. This is not a security or server integration test.
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+function regression(procurement,analytics,review,makeTransition){
+ const results=[];const check=(label,condition)=>{results.push({label,pass:!!condition});if(!condition)throw Error(label)};
+ const start=procurement.indexOf("function transition("),end=procurement.indexOf("const $=id",start);
+ check("Known transition source",start>=0&&end>start);
+ const f=makeTransition(procurement.slice(start,end));
+ const initial={stage:"draft",qty:0,received:0,stock:3,unitPrice:0,quote:null,quotes:[{id:"A",supplier:"Поставщик А",price:1250}],receipts:[],events:[]};
+ const denied=(label,fn)=>{let rejected=false;try{fn()}catch{rejected=true}check(label,rejected)};
+ denied("Cannot order before approval",()=>f(initial,"order","nurse"));
+ denied("Zero request rejected",()=>f(initial,"submit","assistant",{qty:0}));
+ let s=f(initial,"submit","assistant",{qty:10});
+ denied("Owner cannot skip review",()=>f(s,"approve","owner",{quote:"A"}));
+ s=f(s,"review","nurse");
+ denied("Nurse cannot approve",()=>f(s,"approve","nurse",{quote:"A"}));
+ denied("Unknown quote rejected",()=>f(s,"approve","owner",{quote:"missing"}));
+ s=f(s,"approve","owner",{quote:"A"});s=f(s,"order","nurse");
+ check("Stock unchanged before receipt",s.stock===3&&s.stage==="ordered");
+ denied("Assistant cannot receive",()=>f(s,"receive","assistant",{qty:1,ref:"TEST"}));
+ denied("Missing delivery reference rejected",()=>f(s,"receive","owner",{qty:1,ref:""}));
+ s=f(s,"receive","nurse",{qty:6,ref:"TEST-1"});
+ check("Partial receipt",s.stock===9&&s.received===6&&s.stage==="ordered");
+ denied("Duplicate delivery rejected",()=>f(s,"receive","nurse",{qty:1,ref:"TEST-1"}));
+ denied("Overreceipt rejected",()=>f(s,"receive","owner",{qty:5,ref:"TEST-2"}));
+ denied("Fractional units rejected for piece-only demo",()=>f(s,"receive","owner",{qty:1.5,ref:"TEST-2"}));
+ denied("Short close requires reason",()=>f(s,"shortclose","owner",{reason:"  "}));
+ let closed=f(s,"shortclose","owner",{reason:"TEST reason"});
+ check("Short closure preserves received stock",closed.stage==="short_closed"&&closed.stock===9&&closed.received===6);
+ denied("Closed order cannot receive",()=>f(closed,"receive","owner",{qty:4,ref:"TEST-2"}));
+ let full=f(s,"receive","owner",{qty:4,ref:"TEST-2"});
+ check("Complete receipt",full.stage==="received"&&full.stock===13&&full.received===10);
+ check("Original state unchanged",initial.stage==="draft"&&initial.stock===3&&initial.events.length===0);
+ check("Review links both modules",review.includes('href="analytics-demo.html"')&&review.includes('href="procurement-demo.html"'));
+ check("Reciprocal navigation",analytics.includes('href="procurement-demo.html"')&&procurement.includes('href="analytics-demo.html"'));
+ check("Demo disclosures present",review.includes("Только демонстрационная версия")&&analytics.includes("Все показатели вымышленные")&&procurement.includes("Только демо."));
+ return results;
+}
+const read=name=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
+const results=regression(read("procurement-demo.html"),read("analytics-demo.html"),read("review.html"),source=>runInNewContext(source+";transition;",Object.create(null),{timeout:1000,contextCodeGeneration:{strings:false,wasm:false}}));
+for(const r of results) console.log("PASS: "+r.label);
