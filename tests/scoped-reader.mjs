@@ -1,0 +1,32 @@
+import {createScopedReader} from "../integration/scoped-reader.mjs";
+async function checks(create) {
+ const u="11111111-1111-4111-8111-111111111111",c="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333",period="2026-12-01";
+ const member={userId:u,clinicId:c,role:"doctor",active:true,anonymous:false,mode:"clinic"};
+ let sent=[],handler=async q=>[Object.fromEntries(q.fields.map(k=>[k,Object.hasOwn(q.eq,k)?q.eq[k]:k==="contribution_before_overhead_rub"?"-25.10":k==="supplier"?null:1]))];
+ const reader=create(q=>{sent.push(q);return handler(q)});
+ const result=[];const test=(label,ok)=>{if(!ok)throw Error(label);result.push(label)};
+ test("No session denies without transport",(await reader.load("analytics",period)).state==="denied"&&sent.length===0);
+ reader.setContext({...member,anonymous:true});test("Anonymous denied",(await reader.load("analytics",period)).state==="denied"&&sent.length===0);
+ reader.setContext({...member,active:false});test("Inactive denied",(await reader.load("analytics",period)).state==="denied");
+ reader.setContext(member);let a=await reader.load("analytics",period);
+ test("Doctor query scoped",a.state==="ready"&&sent.at(-1).eq.doctor_id===u&&sent.at(-1).eq.clinic_id===c&&sent.at(-1).table==="dente71_test_doctor_month");
+ test("No scope identifiers returned",!("clinic_id" in a.rows[0])&&!("doctor_id" in a.rows[0]));
+ test("Decimal negative contribution retained",a.rows[0].contribution_before_overhead_rub==="-25.10");
+ test("Invalid period denied",(await reader.load("analytics","2026-13-01")).state==="denied");
+ test("Clinic doctor procurement denied",(await reader.load("procurement")).state==="denied");
+ reader.setContext({...member,role:"owner"});a=await reader.load("analytics",period);
+ test("Owner clinic aggregate",a.state==="ready"&&sent.at(-1).table==="dente71_test_clinic_month"&&!("doctor_id" in sent.at(-1).eq));
+ a=await reader.load("procurement");test("Nullable scalar preserved",a.state==="ready"&&a.rows[0].supplier===null);
+ reader.setContext({...member,role:"assistant"});test("Assistant finance denied",(await reader.load("analytics",period)).state==="denied");
+ reader.setContext(member);handler=async q=>[Object.fromEntries(q.fields.map(k=>[k,k==="clinic_id"?other:Object.hasOwn(q.eq,k)?q.eq[k]:1]))];
+ test("Other clinic rejected",(await reader.load("analytics",period)).state==="error");
+ handler=async q=>[{...q.eq}];test("Missing columns rejected",(await reader.load("analytics",period)).state==="error");
+ handler=async()=>[];test("Empty distinct from failure",(await reader.load("analytics",period)).state==="empty");
+ handler=async()=>{throw Error("private diagnostic")};a=await reader.load("analytics",period);test("Raw errors not exposed",JSON.stringify(a)==='{"state":"error"}');
+ let pending=[];handler=q=>new Promise(resolve=>pending.push({q,resolve}));const old=reader.load("analytics",period);const newer=reader.load("analytics","2026-11-01");pending[1].resolve([]);test("New context request wins",(await newer).state==="empty");pending[0].resolve([]);test("Late old request ignored",(await old).state==="stale");
+ pending=[];const beforeLogout=reader.load("snapshot");reader.clear();pending[0].resolve([]);test("Late response after logout ignored",(await beforeLogout).state==="stale");
+ reader.setContext(member);handler=async q=>Array.from({length:101},(_,i)=>Object.fromEntries(q.fields.map(k=>[k,Object.hasOwn(q.eq,k)?q.eq[k]:k==="id"?"demo-"+i:1])));a=await reader.load("stock");test("Truncation explicit",a.state==="ready"&&a.rows.length===100&&a.truncated===true);
+ handler=async q=>Array.from({length:2},()=>Object.fromEntries(q.fields.map(k=>[k,Object.hasOwn(q.eq,k)?q.eq[k]:1])));test("Duplicate aggregate rejected",(await reader.load("analytics",period)).state==="error");
+ return result;
+}
+const results=await checks(createScopedReader);for(const name of results)console.log("PASS: "+name);console.log(results.length+" checks passed");
