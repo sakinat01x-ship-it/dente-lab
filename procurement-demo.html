@@ -1,0 +1,51 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DENTÉ · Закупки и склад</title><style>
+*{box-sizing:border-box}body{margin:0;background:#fff8fc;color:#593149;font:16px system-ui}main{max-width:740px;margin:auto;padding:20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font:30px Georgia,serif;letter-spacing:4px;margin:0}h2{font-size:20px;margin:0 0 12px}small,.hint{color:#76596c;font-size:13px;line-height:1.55}.notice{background:#f5dceb;padding:14px;border-radius:16px;margin:20px 0}.card{background:white;border:1px solid #e4c4d6;border-radius:19px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.value{font-size:25px;font-weight:650;color:#a84d7c;display:block;margin:6px 0}label{display:grid;gap:6px;font-size:14px;margin:10px 0}button,input,select,a.back{font:inherit;min-height:48px;padding:12px;border:1px solid #e4c4d6;border-radius:14px;background:white;color:#593149;max-width:100%}input,select{width:100%;font-size:16px}button{cursor:pointer;width:100%;background:#a84d7c;color:white;border:0;box-shadow:0 3px #80355e;margin-bottom:4px}button:active{transform:translateY(3px);box-shadow:none}button.secondary{background:#fff;color:#713d59;border:1px solid #e4c4d6;box-shadow:none}a.back{display:inline-flex;text-decoration:none;align-items:center}.bar{height:9px;background:#f5dceb;border-radius:9px;overflow:hidden}.bar>span{display:block;height:100%;background:#a84d7c}.status{background:#f5dceb;display:inline-block;padding:6px 10px;border-radius:12px;font-size:13px}li{margin:10px 0}#error{color:#9e304e;min-height:1.5em}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #80355e;outline-offset:3px}@media(max-width:350px){main{padding:12px}.grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main><header><div><h1>DENTÉ</h1><small>Procurement · независимый прототип</small></div><a class="back" href="analytics-demo.html">Аналитика</a></header><p class="notice"><b>Только демо.</b> Вымышленные материалы и поставщики. Роли переключаются для проверки интерфейса, не являются авторизацией. Нет реальных заказов, оплаты, подключения к базе или постоянного хранения.</p><label>Роль в демонстрации<select id="role"><option value="assistant">Ассистент</option><option value="nurse">Старшая медсестра</option><option value="owner">Владелец</option></select></label><div class="card"><h2>Композит · тестовая заявка</h2><span class="status" id="status"></span><div class="grid"><div><small>На складе</small><strong class="value" id="stock"></strong></div><div><small>Получено / заказано</small><strong class="value" id="progress"></strong></div></div><div class="bar"><span id="fill"></span></div><p id="cost" class="hint"></p></div><section class="card"><h2>Действия</h2><div id="actions"></div><p id="error" role="alert"></p></section><section class="card"><h2>История заявки</h2><ol id="events"></ol></section><button class="secondary" id="reset">Начать демонстрацию заново</button><p class="hint">Остаток увеличивается только при подтверждённом поступлении. Перезагрузка страницы сбрасывает тестовую заявку.</p></main>
+<script>"use strict";const initial={"stage":"draft","qty":0,"received":0,"stock":3,"unitPrice":0,"quote":null,"quotes":[{"id":"A","supplier":"Поставщик А","price":1250},{"id":"B","supplier":"Поставщик Б","price":1390}],"receipts":[],"events":[]};let state=JSON.parse(JSON.stringify(initial));function transition(state,action,role,data={}) {
+ const s=JSON.parse(JSON.stringify(state));
+ const fail=msg=>{throw new Error(msg)};
+ const log=msg=>s.events.push(msg);
+ if(action==="submit"){
+  if(role!=="assistant"||s.stage!=="draft")fail("Недоступное действие");
+  const qty=Number(data.qty);if(!Number.isSafeInteger(qty)||qty<1||qty>1000)fail("Укажите количество от 1 до 1000");
+  s.qty=qty;s.stage="submitted";log("Ассистент отправил заявку");
+ }else if(action==="review"){
+  if(role!=="nurse"||s.stage!=="submitted")fail("Требуется проверка старшей медсестрой");
+  s.stage="reviewed";log("Старшая медсестра проверила заявку");
+ }else if(action==="approve"){
+  if(role!=="owner"||s.stage!=="reviewed")fail("Требуется согласование владельцем");
+  const quote=s.quotes.find(q=>q.id===data.quote);
+  if(!quote)fail("Выберите поставщика");
+  s.quote=quote.id;s.unitPrice=quote.price;s.stage="approved";log("Владелец согласовал предложение");
+ }else if(action==="order"){
+  if(!["owner","nurse"].includes(role)||s.stage!=="approved")fail("Сначала согласуйте заявку");
+  s.stage="ordered";log("Заказ отмечен оформленным");
+ }else if(action==="receive"){
+  if(!["owner","nurse"].includes(role)||s.stage!=="ordered")fail("Приёмка недоступна");
+  const qty=Number(data.qty);const ref=String(data.ref||"").trim();
+  if(!ref||ref.length>50)fail("Укажите уникальный номер поставки");
+  if(s.receipts.some(r=>r.ref===ref))fail("Поставка уже зарегистрирована");
+  if(!Number.isSafeInteger(qty)||qty<1||qty>s.qty-s.received)fail("Количество превышает остаток заказа или неверно");
+  s.receipts.push({ref,qty,price:s.unitPrice});s.received+=qty;s.stock+=qty;log("Поступило: "+qty+" шт.");
+  if(s.received===s.qty)s.stage="received";
+ }else if(action==="shortclose"){
+  if(role!=="owner"||s.stage!=="ordered"||s.received>=s.qty)fail("Закрытие недопоставки недоступно");
+  const reason=String(data.reason||"").trim();if(!reason||reason.length>200)fail("Укажите причину (до 200 символов)");
+  s.stage="short_closed";log("Недопоставка закрыта: "+reason);
+ }else fail("Неизвестное действие");
+ return s;
+}
+const $=id=>document.getElementById(id);const fmt=new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",maximumFractionDigits:0});
+const labels={draft:"Черновик",submitted:"На проверке",reviewed:"На согласовании",approved:"Согласовано",ordered:"Заказано",received:"Получено полностью",short_closed:"Недопоставка закрыта"};
+function add(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e}
+function field(name,type,value){const l=add("label",name,$("actions"));const e=add("input","",l);e.type=type;e.value=value||"";if(type==="number"){e.min="1";e.step="1"}return e}
+function btn(label,action,data){const b=add("button",label,$("actions"));b.type="button";b.onclick=()=>{try{state=transition(state,action,$("role").value,data?data():{});render()}catch(e){$("error").textContent=e.message}}}
+function render(){const role=$("role").value; $("status").textContent=state.stage==="ordered"&&state.received>0?"Частичная поставка":labels[state.stage];$("stock").textContent=state.stock+" шт.";$("progress").textContent=state.received+" / "+state.qty;$("fill").style.width=(state.qty?100*state.received/state.qty:0)+"%";$("cost").textContent=role!=="assistant"&&state.quote?"Согласовано: "+fmt.format(state.qty*state.unitPrice)+" · поступило на "+fmt.format(state.received*state.unitPrice):"";$("actions").replaceChildren();$("error").textContent="";$("events").replaceChildren();for(const e of state.events)add("li",e,$("events"));if(!state.events.length)add("li","Пока нет действий",$("events"));
+if(state.stage==="draft"&&role==="assistant"){const q=field("Количество","number","10");btn("Отправить заявку","submit",()=>({qty:q.value}))}
+else if(state.stage==="submitted"&&role==="nurse")btn("Проверить заявку","review");
+else if(state.stage==="reviewed"&&role==="owner"){const l=add("label","Выбрать предложение",$("actions"));const sel=add("select","",l);for(const q of state.quotes){const o=add("option",q.supplier+" — "+fmt.format(q.price)+" / шт.",sel);o.value=q.id}btn("Согласовать","approve",()=>({quote:sel.value}))}
+else if(state.stage==="approved"&&role!=="assistant")btn("Отметить заказ оформленным","order");
+else if(state.stage==="ordered"&&role!=="assistant"){const q=field("Количество получено","number",String(state.qty-state.received));const r=field("Номер поставки","text","");r.maxLength=50;btn("Подтвердить поступление","receive",()=>({qty:q.value,ref:r.value}));if(role==="owner"){const reason=field("Причина закрытия недопоставки","text","");reason.maxLength=200;btn("Закрыть с недопоставкой","shortclose",()=>({reason:reason.value}))}}
+else add("p","Нет доступных действий для этой роли и статуса.",$("actions"));
+}
+$("role").addEventListener("change",render);$("reset").onclick=()=>{state=JSON.parse(JSON.stringify(initial));$("role").value="assistant";render()};render();</script></body></html>
